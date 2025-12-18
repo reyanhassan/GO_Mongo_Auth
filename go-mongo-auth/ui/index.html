@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Go Mongo Auth - React App</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .app-shell {
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 960px;
+            overflow: hidden;
+        }
+        header {
+            padding: 16px 24px;
+            background: #1f2937;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        header h1 { font-size: 20px; }
+        nav button {
+            margin-left: 8px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        nav button.primary {
+            background: #4f46e5;
+            color: white;
+        }
+        nav button.secondary {
+            background: transparent;
+            color: #e5e7eb;
+            border: 1px solid #4b5563;
+        }
+        main {
+            padding: 24px;
+        }
+        .card {
+            background: #f9fafb;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #e5e7eb;
+        }
+        h2 { margin-bottom: 8px; color: #111827; }
+        p.subtitle { margin-bottom: 16px; color: #6b7280; font-size: 14px; }
+        .form-group { margin-bottom: 16px; }
+        label { display: block; margin-bottom: 4px; font-size: 14px; color: #374151; }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid #d1d5db;
+            font-size: 14px;
+        }
+        input:focus {
+            outline: none;
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 1px #4f46e5;
+        }
+        button.submit {
+            width: 100%;
+            margin-top: 8px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #4f46e5;
+            color: white;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button.submit:disabled { opacity: 0.7; cursor: not-allowed; }
+        .message {
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .message.error {
+            background: #fee2e2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+        .message.success {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            background: #eef2ff;
+            color: #4f46e5;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+        th, td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: left;
+        }
+        th { background: #f3f4f6; font-weight: 600; }
+        tr:nth-child(even) { background: #f9fafb; }
+        .small-text { font-size: 12px; color: #6b7280; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- React & Babel via CDN for a simple learning setup -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const API_BASE = 'http://localhost:8090/api';
+
+        function useMessage() {
+            const [message, setMessage] = useState(null); // { text, type }
+
+            function show(text, type = 'success') {
+                setMessage({ text, type });
+                if (type === 'success') {
+                    setTimeout(() => setMessage(null), 4000);
+                }
+            }
+
+            function clear() { setMessage(null); }
+
+            const Message = () => (
+                message ? (
+                    <div className={"message " + message.type}>{message.text}</div>
+                ) : null
+            );
+
+            return { message, show, clear, Message };
+        }
+
+        function RegisterForm({ onSwitchToLogin }) {
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [loading, setLoading] = useState(false);
+            const { Message, show, clear } = useMessage();
+
+            async function handleSubmit(e) {
+                e.preventDefault();
+                clear();
+                setLoading(true);
+                try {
+                    const res = await fetch(`${API_BASE}/register`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        show(data.error || 'Registration failed', 'error');
+                    } else {
+                        show('Registration successful! You can now log in.', 'success');
+                        setEmail('');
+                        setPassword('');
+                    }
+                } catch (err) {
+                    show('Network error. Is the Go server running on port 8090?', 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            return (
+                <div className="card">
+                    <h2>Create account</h2>
+                    <p className="subtitle">Register a new user in MongoDB.</p>
+                    <form onSubmit={handleSubmit}>
+                        <div className="form-group">
+                            <label>Email</label>
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={e => setEmail(e.target.value)}
+                                required
+                                placeholder="you@example.com"
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Password</label>
+                            <input
+                                type="password"
+                                value={password}
+                                onChange={e => setPassword(e.target.value)}
+                                required
+                                placeholder="••••••••"
+                            />
+                        </div>
+                        <button className="submit" type="submit" disabled={loading}>
+                            {loading ? 'Registering…' : 'Register'}
+                        </button>
+                    </form>
+                    <Message />
+                    <p style={{ marginTop: 12, fontSize: 14 }}>
+                        Already have an account?{' '}
+                        <button
+                            type="button"
+                            className="secondary"
+                            style={{ padding: '0 4px', border: 'none', background: 'none', color: '#4f46e5', cursor: 'pointer' }}
+                            onClick={onSwitchToLogin}
+                        >
+                            Log in
+                        </button>
+                    </p>
+                </div>
+            );
+        }
+
+        function LoginForm({ onLoggedIn }) {
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [loading, setLoading] = useState(false);
+            const { Message, show, clear } = useMessage();
+
+            async function handleSubmit(e) {
+                e.preventDefault();
+                clear();
+                setLoading(true);
+                try {
+                    const res = await fetch(`${API_BASE}/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        show(data.error || 'Login failed', 'error');
+                    } else {
+                        localStorage.setItem('token', data.token);
+                        show('Login successful!', 'success');
+                        onLoggedIn();
+                    }
+                } catch (err) {
+                    show('Network error. Is the Go server running on port 8090?', 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            return (
+                <div className="card">
+                    <h2>Sign in</h2>
+                    <p className="subtitle">Use your registered email and password.</p>
+                    <form onSubmit={handleSubmit}>
+                        <div className="form-group">
+                            <label>Email</label>
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={e => setEmail(e.target.value)}
+                                required
+                                placeholder="you@example.com"
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Password</label>
+                            <input
+                                type="password"
+                                value={password}
+                                onChange={e => setPassword(e.target.value)}
+                                required
+                                placeholder="••••••••"
+                            />
+                        </div>
+                        <button className="submit" type="submit" disabled={loading}>
+                            {loading ? 'Logging in…' : 'Log in'}
+                        </button>
+                    </form>
+                    <Message />
+                </div>
+            );
+        }
+
+        function Dashboard({ onLoggedOut }) {
+            const [users, setUsers] = useState([]);
+            const [count, setCount] = useState(0);
+            const [loading, setLoading] = useState(true);
+            const { Message, show, clear } = useMessage();
+
+            async function fetchUsers() {
+                clear();
+                setLoading(true);
+                const token = localStorage.getItem('token');
+                if (!token) {
+                    show('No token found. Please log in again.', 'error');
+                    setLoading(false);
+                    return;
+                }
+                try {
+                    const res = await fetch(`${API_BASE}/users`, {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        show(data.error || 'Failed to load users', 'error');
+                        if (res.status === 401) {
+                            localStorage.removeItem('token');
+                            onLoggedOut();
+                        }
+                    } else {
+                        setUsers(data.users || []);
+                        setCount(data.count || 0);
+                    }
+                } catch (err) {
+                    show('Network error while loading users.', 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            useEffect(() => {
+                fetchUsers();
+            }, []);
+
+            return (
+                <div className="card">
+                    <div className="dashboard-header">
+                        <div>
+                            <h2>User dashboard</h2>
+                            <p className="subtitle">Secure data fetched from Go + MongoDB.</p>
+                        </div>
+                        <div className="badge">Total users: {count}</div>
+                    </div>
+                    <button
+                        className="submit"
+                        style={{ width: 'auto', padding: '8px 14px', marginBottom: 10 }}
+                        onClick={fetchUsers}
+                        disabled={loading}
+                    >
+                        {loading ? 'Refreshing…' : 'Refresh'}
+                    </button>
+                    <Message />
+                    {loading ? (
+                        <p className="small-text">Loading users…</p>
+                    ) : users.length === 0 ? (
+                        <p className="small-text">No users registered yet.</p>
+                    ) : (
+                        <div style={{ overflowX: 'auto' }}>
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Email</th>
+                                        <th>Created at</th>
+                                        <th>ID</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {users.map((u, idx) => (
+                                        <tr key={u.id || idx}>
+                                            <td>{idx + 1}</td>
+                                            <td>{u.email}</td>
+                                            <td>{u.created_at}</td>
+                                            <td className="small-text">{u.id}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function App() {
+            const [view, setView] = useState('login'); // 'login' | 'register' | 'dashboard'
+
+            useEffect(() => {
+                const token = localStorage.getItem('token');
+                if (token) {
+                    setView('dashboard');
+                }
+            }, []);
+
+            function handleLogout() {
+                localStorage.removeItem('token');
+                setView('login');
+            }
+
+            return (
+                <div className="app-shell">
+                    <header>
+                        <h1>Go Mongo Auth</h1>
+                        <nav>
+                            <button
+                                className="secondary"
+                                onClick={() => setView('register')}
+                            >
+                                Register
+                            </button>
+                            <button
+                                className="secondary"
+                                onClick={() => setView('login')}
+                            >
+                                Login
+                            </button>
+                            <button
+                                className="primary"
+                                onClick={() => setView('dashboard')}
+                            >
+                                Dashboard
+                            </button>
+                            <button
+                                className="secondary"
+                                onClick={handleLogout}
+                            >
+                                Logout
+                            </button>
+                        </nav>
+                    </header>
+                    <main>
+                        {view === 'register' && (
+                            <RegisterForm onSwitchToLogin={() => setView('login')} />
+                        )}
+                        {view === 'login' && (
+                            <LoginForm onLoggedIn={() => setView('dashboard')} />
+                        )}
+                        {view === 'dashboard' && (
+                            <Dashboard onLoggedOut={handleLogout} />
+                        )}
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
